@@ -4,6 +4,7 @@ import com.example.my_first_application.data.local.ChannelEntity
 import com.example.my_first_application.data.local.ChatDao
 import com.example.my_first_application.data.local.PersonalChatEntity
 import com.example.my_first_application.data.local.UserEntity
+import com.example.my_first_application.data.remote.MessengerApiService
 import com.example.my_first_application.model.ChannelItem
 import com.example.my_first_application.model.ChatListItem
 import com.example.my_first_application.model.OnlineFriendsSection
@@ -11,7 +12,10 @@ import com.example.my_first_application.model.PersonalChat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
-class ChatRepository(private val dao: ChatDao) {
+class ChatRepository(
+    private val dao: ChatDao,
+    private val api: MessengerApiService
+) {
     val allItemsFlow: Flow<List<ChatListItem>> = combine(
         dao.getOnlineUsers(),
         dao.getAllPersonalChats(),
@@ -40,6 +44,30 @@ class ChatRepository(private val dao: ChatDao) {
                 )
             }
         }
+    }
+
+    suspend fun syncFromApi() {
+        val remoteUsers = api.getUsers()
+        val remotePosts = api.getPosts()
+
+        val userEntities = remoteUsers.map { dto ->
+            UserEntity(
+                userId = 100 + dto.id,
+                name = dto.name,
+                isOnline = dto.id % 2 == 1
+            )
+        }
+        dao.insertUsers(userEntities)
+
+        val chatEntities = remotePosts.map { post ->
+            PersonalChatEntity(
+                chatId = 100 + post.id,
+                userId = 100 + post.userId,
+                lastMessage = post.title.replaceFirstChar { it.uppercase() },
+                time = "API"
+            )
+        }
+        dao.insertChats(chatEntities)
     }
 
     suspend fun addNewChat(senderName: String, message: String) {

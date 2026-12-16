@@ -54,7 +54,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.my_first_application.data.local.AppDatabase
 import com.example.my_first_application.data.local.ChannelEntity
 import com.example.my_first_application.data.local.PersonalChatEntity
-import com.example.my_first_application.data.repository.ChatRepository
 import com.example.my_first_application.model.ChannelItem
 import com.example.my_first_application.model.ChatListItem
 import com.example.my_first_application.model.OnlineFriendsSection
@@ -63,10 +62,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import com.example.my_first_application.data.remote.RetrofitClient
+import com.example.my_first_application.data.repository.ChatRepository
 
 class MessageViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = AppDatabase.getDatabase(application).chatDao()
-    private val repository = ChatRepository(dao)
+    private val repository = ChatRepository(dao, RetrofitClient.apiService)
 
     val items: StateFlow<List<ChatListItem>> = repository.allItemsFlow
         .stateIn(
@@ -74,6 +77,32 @@ class MessageViewModel(application: Application) : AndroidViewModel(application)
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
+    var isLoading by mutableStateOf(false)
+        private set
+
+    var statusMessage by mutableStateOf<String?>(null)
+        private set
+
+    init {
+        // Автоматичне завантаження даних з API при старті екрана
+        loadDataFromApi()
+    }
+
+    fun loadDataFromApi() {
+        viewModelScope.launch {
+            isLoading = true
+            statusMessage = null
+            try {
+                repository.syncFromApi()
+                statusMessage = "Дані з API збережено в БД"
+            } catch (e: Exception) {
+                statusMessage = "Офлайн-режим (дані з локальної БД)"
+            } finally {
+                isLoading = false
+            }
+        }
+    }
 
     fun addNewChat(senderName: String, message: String) {
         viewModelScope.launch { repository.addNewChat(senderName, message) }
@@ -280,15 +309,47 @@ fun MessageScreen(
             fontFamily = FontFamily.Serif
         )
         Spacer(modifier = Modifier.height(16.dp))
-        Button(
-            onClick = { showAddDialog = true },
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF0B4052),
-                contentColor = Color.White
-            )
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = "Новий запис")
+            Button(
+                onClick = { showAddDialog = true },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF0B4052),
+                    contentColor = Color.White
+                )
+            ) {
+                Text(text = "Новий запис")
+            }
+
+            OutlinedButton(
+                onClick = { viewModel.loadDataFromApi() },
+                enabled = !viewModel.isLoading,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(text = "Оновити з API", color = Color(0xFF0B4052))
+            }
+
+            if (viewModel.isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    color = Color(0xFF0B4052),
+                    strokeWidth = 2.dp
+                )
+            }
+        }
+
+        viewModel.statusMessage?.let { status ->
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = status,
+                fontSize = 12.sp,
+                fontStyle = FontStyle.Italic,
+                color = Color(0xFF1565C0)
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))

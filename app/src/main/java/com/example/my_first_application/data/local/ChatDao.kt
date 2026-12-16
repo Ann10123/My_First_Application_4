@@ -26,6 +26,12 @@ interface ChatDao {
     suspend fun insertUser(user: UserEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertUsers(users: List<UserEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertChats(chats: List<PersonalChatEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertChat(chat: PersonalChatEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
